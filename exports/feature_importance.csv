@@ -1,0 +1,61 @@
+contract,feature,importance
+Month-to-month,totalcharges,0.1281720430107526
+Month-to-month,tenure,0.12619354838709673
+Month-to-month,monthlycharges,0.12335483870967738
+Month-to-month,internetservice_Fiber optic,0.06494623655913971
+Month-to-month,gender_male,0.024774193548387058
+Month-to-month,techsupport_Yes,0.02408602150537627
+Month-to-month,onlinesecurity_Yes,0.023139784946236475
+Month-to-month,paperlessbilling,0.02279569892473114
+Month-to-month,multiplelines_Yes,0.021935483870967703
+Month-to-month,paymentmethod_Electronic check,0.02159139784946233
+Month-to-month,seniorcitizen,0.01901075268817202
+Month-to-month,streamingtv_Yes,0.015741935483870928
+Month-to-month,internetservice_No,0.013935483870967732
+Month-to-month,onlinebackup_Yes,0.013419354838709633
+Month-to-month,phoneservice,0.013419354838709633
+Month-to-month,streamingmovies_Yes,0.011784946236559088
+Month-to-month,dependents,0.011010752688172013
+Month-to-month,partner,0.009634408602150516
+Month-to-month,paymentmethod_Credit card (automatic),0.008860215053763406
+Month-to-month,deviceprotection_Yes,0.008602150537634393
+One year,totalcharges,0.05861054537225626
+One year,monthlycharges,0.05227427019687717
+One year,tenure,0.05136908802896589
+One year,streamingmovies_Yes,0.024666214075582782
+One year,techsupport_Yes,0.017424756732292452
+One year,onlinesecurity_Yes,0.015840687938447656
+One year,gender_male,0.013125141434713808
+One year,paymentmethod_Electronic check,0.01221995926680249
+One year,streamingtv_Yes,0.011767368182846849
+One year,paymentmethod_Credit card (automatic),0.011541072640869047
+One year,multiplelines_Yes,0.010409594930979926
+One year,phoneservice,0.00859923059515729
+One year,dependents,0.008146639511201684
+One year,deviceprotection_Yes,0.0076940484272460434
+One year,internetservice_Fiber optic,0.006336275175379084
+One year,paymentmethod_Mailed check,0.005657388549445641
+One year,onlinebackup_Yes,0.005657388549445604
+One year,internetservice_No,0.0047522063815343225
+One year,paperlessbilling,0.0047522063815343225
+One year,partner,0.004299615297578681
+Two year,monthlycharges,0.017502458210422806
+Two year,tenure,0.016519174041297952
+Two year,totalcharges,0.015535889872173025
+Two year,paperlessbilling,0.008849557522123908
+Two year,streamingtv_Yes,0.006489675516224147
+Two year,multiplelines_Yes,0.005506391347099293
+Two year,gender_male,0.005309734513274322
+Two year,partner,0.0051130776794493515
+Two year,onlinebackup_Yes,0.004916420845624381
+Two year,seniorcitizen,0.004523107177974439
+Two year,paymentmethod_Credit card (automatic),0.003933136676499527
+Two year,onlinesecurity_Yes,0.003736479842674556
+Two year,paymentmethod_Electronic check,0.0035398230088495852
+Two year,deviceprotection_Yes,0.0033431661750246144
+Two year,dependents,0.0033431661750245776
+Two year,paymentmethod_Mailed check,0.002753195673549665
+Two year,techsupport_Yes,0.002556538839724657
+Two year,streamingmovies_Yes,0.0015732546705997663
+Two year,internetservice_No,0.0011799410029498247
+Two year,phoneservice,0.000983284169124854

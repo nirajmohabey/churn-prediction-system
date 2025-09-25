@@ -1,0 +1,4 @@
+contract,total_customers,churned_customers,churn_rate_percent,avg_revenue_per_churned_customer,total_revenue_at_risk_monthly,total_revenue_at_risk_annual
+Month-to-month,3875,1655,42.71,73.01939577039273,120847.09999999998,1450165.1999999997
+One year,1473,166,11.27,85.05090361445784,14118.45,169421.40000000002
+Two year,1695,48,2.83,86.77708333333332,4165.299999999999,49983.59999999999

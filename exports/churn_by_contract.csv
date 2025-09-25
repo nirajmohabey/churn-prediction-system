@@ -1,0 +1,4 @@
+contract,total_customers,churned_customers,churn_rate_percent,avg_monthly_charges
+Month-to-month,3875,1655,42.71,66.39849032258037
+One year,1473,166,11.27,65.04860828241674
+Two year,1695,48,2.83,60.770412979351

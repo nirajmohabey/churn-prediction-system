@@ -1,0 +1,91 @@
+"""End-to-end pipeline stages: ingest → preprocess → train → SHAP."""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# Allow `python run_pipeline.py` from project root without installing the package
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+if str(_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(_ROOT / "src"))
+
+import config as project_config  # noqa: E402
+
+from churn_ml.ingestion import build_pg_url, load_raw_csv, load_raw_sqlalchemy  # noqa: E402
+from churn_ml.preprocess import clean_and_engineer, save_eda_plots, write_processed  # noqa: E402
+from churn_ml.shap_analysis import run_shap  # noqa: E402
+from churn_ml.train import train_and_evaluate  # noqa: E402
+
+
+def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
+    raw_path = Path(project_config.DATA_RAW_CSV)
+    processed_path = Path(project_config.DATA_PROCESSED_CSV)
+
+    print("=== 1. Ingestion ===")
+    if source == "csv":
+        df_raw = load_raw_csv(raw_path)
+    elif source == "sql":
+        if not project_config.DB_PASS:
+            raise RuntimeError("CHURN_DB_PASSWORD or DB_PASS must be set for SQL ingestion.")
+        url = build_pg_url(
+            project_config.DB_HOST,
+            project_config.DB_PORT,
+            project_config.DB_NAME,
+            project_config.DB_USER,
+            project_config.DB_PASS,
+        )
+        df_raw = load_raw_sqlalchemy(url, project_config.DB_CUSTOMERS_TABLE)
+    else:
+        raise ValueError("source must be 'csv' or 'sql'")
+
+    print(f"Loaded rows={len(df_raw)}, columns={len(df_raw.columns)}")
+
+    print("=== 2. Preprocessing & feature engineering ===")
+    df = clean_and_engineer(df_raw)
+    write_processed(df, processed_path)
+    print(f"Processed shape: {df.shape} -> {processed_path}")
+
+    eda_dir = Path(project_config.EDA_DIR)
+    if not skip_eda:
+        save_eda_plots(df, eda_dir)
+        print(f"EDA plots -> {eda_dir}")
+
+    print("=== 3. Train & evaluate ===")
+    train_and_evaluate(
+        df,
+        models_dir=project_config.MODELS_DIR,
+        artifacts_dir=project_config.ARTIFACTS_DIR,
+        test_size=project_config.TEST_SIZE,
+        random_state=project_config.RANDOM_STATE,
+        xgb_params=project_config.XGB_PARAMS,
+    )
+
+    if not skip_shap:
+        print("=== 4. SHAP (global summary on a sample) ===")
+        run_shap(
+            df,
+            model_path=project_config.MODEL_XGB_PATH,
+            out_dir=project_config.SHAP_DIR,
+            explainer_path=project_config.EXPLAINER_PATH,
+            random_state=project_config.RANDOM_STATE,
+        )
+        print(f"SHAP plots -> {project_config.SHAP_DIR}")
+        print(f"SHAP feature summary -> {project_config.FEATURE_SUMMARY_PATH}")
+
+    print("\nPipeline complete.")
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description="Churn ML pipeline (CSV or optional SQL).")
+    p.add_argument("--source", choices=("csv", "sql"), default="csv", help="Where to load raw rows.")
+    p.add_argument("--skip-eda", action="store_true", help="Skip saving EDA figures.")
+    p.add_argument("--skip-shap", action="store_true", help="Skip SHAP plots (faster CI / dry runs).")
+    args = p.parse_args(argv)
+    run_pipeline(source=args.source, skip_eda=args.skip_eda, skip_shap=args.skip_shap)
+
+
+if __name__ == "__main__":
+    main()

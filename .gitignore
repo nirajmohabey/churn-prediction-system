@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment & IDE
+.env
+.idea/
+.vscode/
+
+# Do not commit trained models or generated artifacts (regenerate with run_pipeline.py)
+models/
+artifacts/
+
+# Logs and evaluation outputs
+logs/
+evaluation/results/
+
+# Optional local processed data
+data/processed/

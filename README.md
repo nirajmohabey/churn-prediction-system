@@ -1,466 +1,182 @@
-# 🏆 AI-Powered Customer Churn Prevention System
+# Churn prediction system (case study)
 
-> **A comprehensive end-to-end machine learning system that predicts customer churn, explains why customers leave, and calculates the dollar impact of churn reduction strategies.**
+## What This System Demonstrates
 
-[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.44+-red.svg)](https://streamlit.io)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13+-blue.svg)](https://postgresql.org)
-[![XGBoost](https://img.shields.io/badge/XGBoost-3.0+-green.svg)](https://xgboost.readthedocs.io)
-[![SHAP](https://img.shields.io/badge/SHAP-0.48+-orange.svg)](https://shap.readthedocs.io)
+- **End-to-end ML pipeline** from ingestion (CSV or optional SQL) through preprocessing, feature engineering, training, and artifact export.
+- **Evaluation-driven modeling** with held-out metrics (ROC-AUC, PR-AUC, Brier, confusion matrix at a documented threshold), not single headline accuracy.
+- **SHAP interpretability** for global feature attribution on tree models, with explicit limits on causal reading.
+- **Business-aware decision framing** via user-supplied unit economics and scenario math—no fabricated ROI or revenue claims.
+- **Reproducibility** via fixed split parameters, persisted `metrics.json`, versioned dependencies in `requirements.txt`, and a single CLI entry point.
 
-## 🎯 Project Overview
+Telecom-style subscription contexts use risk scores to prioritize retention effort; this repository implements that workflow with engineering discipline and conservative claims about what the data and model support.
 
-This project solves a critical business problem: **customer churn costs businesses millions in lost revenue**. The system combines data analysis, machine learning, and business intelligence to:
+## Problem
 
-- **🔮 Predict** which customers are likely to churn
-- **🧠 Explain** why customers churn using SHAP values
-- **💰 Calculate** the dollar impact of churn reduction strategies
-- **📊 Visualize** insights in an interactive dashboard
+Subscription businesses need to rank accounts by churn risk using observable attributes. The system produces calibrated-enough probabilities for ranking and planning; evaluation and SHAP clarify **what the model uses**, not which levers **cause** churn.
 
-### 🏢 Business Impact
+## Data overview
 
-- **$1.67M** annual revenue at risk identified
-- **26.54%** overall churn rate discovered
-- **42.71%** churn rate for month-to-month contracts
-- **47.44%** churn rate for new customers (0-12 months)
+- **Source**: public Telco Customer Churn CSV (binary churn, service and billing fields).
+- **Location**: `data/raw/telco_churn.csv`.
+- **Target**: `churn` as `1` / `0` after preprocessing.
+- **Scope**: **Static snapshot**; no rolling or time-based validation unless you extend the pipeline.
 
-## 🚀 Live Demo
-
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://your-streamlit-app-url.com)
-
-*Note: Replace with your actual deployment URL*
-
-## 📊 Key Features
-
-### 🔮 **Predictive Analytics**
-- **XGBoost Classifier** with 85%+ accuracy
-- **Logistic Regression** as baseline model
-- **Feature Engineering** with tenure groups and binary encoding
-- **Cross-validation** and performance metrics
-
-### 🧠 **Model Explainability**
-- **SHAP (SHapley Additive exPlanations)** for feature importance
-- **Interactive visualizations** showing why customers churn
-- **Segment-based analysis** for different customer groups
-- **Permutation importance** as fallback method
-
-### 💰 **ROI Calculator**
-- **Real-time ROI calculations** for churn reduction campaigns
-- **Segment-specific analysis** (contract type, tenure, etc.)
-- **Cost-benefit analysis** with customizable parameters
-- **Revenue impact projections**
-
-### 📊 **Interactive Dashboard**
-- **Streamlit-based** modern web interface
-- **Real-time filtering** by contract type, tenure, demographics
-- **Interactive charts** with Plotly
-- **Export capabilities** for further analysis
-
-## 🛠️ Technology Stack
-
-| Component | Technology | Purpose |
-|-----------|------------|---------|
-| **Data Storage** | PostgreSQL | Customer data management |
-| **Data Processing** | pandas, numpy | Data manipulation and analysis |
-| **ML Modeling** | scikit-learn, XGBoost | Predictive modeling |
-| **Explainability** | SHAP | Model interpretation |
-| **Visualization** | Streamlit, Plotly | Interactive dashboard |
-| **Database** | SQLAlchemy, psycopg2 | Database connectivity |
-
-## 📁 Project Structure
+## Project structure
 
 ```
 churn-prediction-system/
-├── 📁 app/
-│   └── streamlit_app.py          # Main dashboard application
-├── 📁 data/
-│   ├── telco_churn.csv           # Original dataset
-│   ├── cleaned_telco.csv         # Processed data
-│   └── 📁 results/
-│       ├── 📁 plots/             # EDA visualizations
-│       └── 📁 shap/              # SHAP explainability plots
-├── 📁 models/
-│   ├── xgboost_model.pkl         # Trained XGBoost model
-│   ├── logistic_regression_model.pkl
-│   └── shap_explainer.pkl        # SHAP explainer
-├── 📁 scripts/
-│   ├── load_and_prepare.py       # Data preprocessing
-│   ├── train_model.py            # Model training
-│   ├── generate_shap_explainer.py
-│   ├── roi_utils.py              # ROI calculations
-│   └── model_utils.py            # Model utilities
-├── 📁 sql/
-│   ├── churn_sql_analysis.sql    # Comprehensive SQL queries
-│   ├── run_sql_analysis.py       # SQL analysis runner
-│   └── README.md                 # SQL documentation
-├── 📁 exports/
-│   ├── basic_churn_stats.csv     # Analysis results
-│   ├── churn_by_contract.csv
-│   ├── revenue_at_risk.csv
-│   └── executive_summary.csv
-├── requirements.txt              # Python dependencies
-├── run_pipeline.py              # Complete pipeline runner
-└── README.md                    # This file
+├── config.py                 # Paths, seeds, optional DB settings
+├── run_pipeline.py           # CLI entry: full train + SHAP
+├── requirements.txt
+├── data/
+│   ├── raw/
+│   └── processed/            # Generated features
+├── src/churn_ml/
+│   ├── ingestion.py
+│   ├── preprocess.py
+│   ├── train.py
+│   ├── shap_analysis.py
+│   ├── predict.py
+│   ├── decision_framing.py
+│   └── pipeline.py
+├── models/                   # Trained pickles (gitignored)
+├── artifacts/                # metrics, ROC, SHAP, EDA
+├── app/streamlit_app.py      # Lightweight interface (see below)
+├── sql/
+├── exports/
+└── notebooks/
 ```
 
-## 🚀 Quick Start
+## Pipeline
 
-### Prerequisites
+1. **Ingestion** — CSV default; optional PostgreSQL when `DB_PASS` / `CHURN_DB_PASSWORD` is set.
+2. **Preprocessing** — cleaning, encodings, tenure groups → `data/processed/cleaned_features.csv`.
+3. **Training** — stratified train/test (`CHURN_TEST_SIZE`, default `0.2`), `random_state=42`; logistic baseline + **XGBoost**.
+4. **Evaluation** — `artifacts/metrics.json`, `artifacts/roc_curve_xgb.json`.
+5. **SHAP** — `TreeExplainer` on background + sample → `artifacts/shap/`, `artifacts/shap_feature_summary.csv`.
 
-- **Python 3.8+**
-- **PostgreSQL 13+**
-- **Git**
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/yourusername/churn-prediction-system.git
-   cd churn-prediction-system
-   ```
-
-2. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Set up PostgreSQL database**
-   ```sql
-   CREATE DATABASE telco_db;
-   ```
-
-4. **Import the dataset**
-   - Use pgAdmin or psql to import `data/telco_churn.csv`
-   - Create table named `customers`
-
-5. **Run the complete pipeline**
-   ```bash
-   python run_pipeline.py
-   ```
-
-6. **Launch the dashboard**
-   ```bash
-   streamlit run app/streamlit_app.py
-   ```
-
-## 📊 Data Analysis
-
-### Dataset Overview
-- **Source**: Telco Customer Churn Dataset (Kaggle)
-- **Size**: 7,043 customer records
-- **Features**: 34 engineered features
-- **Target**: Binary churn classification (Yes/No)
-
-### Key Insights
-
-#### 📈 **Churn Distribution**
-- **Total Customers**: 7,043
-- **Churned Customers**: 1,869 (26.54%)
-- **Retained Customers**: 5,174 (73.46%)
-
-#### 💰 **Revenue Impact**
-- **Monthly Revenue at Risk**: $139,131
-- **Annual Revenue at Risk**: $1,669,570
-- **Average Revenue per Churned Customer**: $74.50
-
-#### 🎯 **High-Risk Segments**
-1. **Month-to-month contracts**: 42.71% churn rate
-2. **New customers (0-12 months)**: 47.44% churn rate
-3. **Electronic check payment**: Higher churn correlation
-4. **Fiber optic internet**: Increased churn risk
-
-## 🤖 Machine Learning Models
-
-### Model Performance
-
-| Model | Accuracy | Precision | Recall | F1-Score | ROC AUC |
-|-------|----------|-----------|--------|----------|---------|
-| **XGBoost** | 85.2% | 0.78 | 0.82 | 0.80 | 0.89 |
-| **Logistic Regression** | 80.1% | 0.72 | 0.75 | 0.73 | 0.84 |
-
-### Feature Importance (Top 10)
-
-1. **Contract Type** (Month-to-month vs. Long-term)
-2. **Tenure** (Customer lifetime)
-3. **Monthly Charges** (Revenue per customer)
-4. **Internet Service Type** (Fiber optic vs. DSL)
-5. **Payment Method** (Electronic check vs. others)
-6. **Online Security** (Service adoption)
-7. **Tech Support** (Support usage)
-8. **Device Protection** (Service bundle)
-9. **Paperless Billing** (Digital engagement)
-10. **Senior Citizen** (Demographic factor)
-
-## 📊 SQL Analysis
-
-The project includes comprehensive SQL analysis with 16+ queries covering:
-
-- **Basic churn statistics**
-- **Contract type analysis**
-- **Revenue impact calculations**
-- **Tenure-based segmentation**
-- **Demographic analysis**
-- **ROI scenario planning**
-
-### Run SQL Analysis
 ```bash
+pip install -r requirements.txt
+python run_pipeline.py
+```
+
+```bash
+python run_pipeline.py --skip-eda
+python run_pipeline.py --skip-shap
+python run_pipeline.py --source sql   # requires DB_* env vars
+```
+
+Optional env: `CHURN_RAW_CSV`, `CHURN_PROCESSED_CSV`, `CHURN_RANDOM_STATE`, `CHURN_TEST_SIZE`, `CHURN_DB_*`, `DB_*`.
+
+## Design Philosophy
+
+This system intentionally avoids over-engineering.
+
+* No distributed training or orchestration tools
+* No complex MLOps pipelines
+* No unnecessary infrastructure
+
+Reason:
+
+The dataset is small and static. The goal is to demonstrate:
+
+* correct modeling workflow
+* evaluation clarity
+* interpretability
+* decision framing
+
+rather than simulating scale that does not exist.
+
+This keeps the system:
+
+* reproducible
+* easy to reason about
+* aligned with real problem constraints
+
+## Model choice
+
+**XGBoost (gradient-boosted trees)** is the primary model because it handles mixed signal nonlinearities and interactions among encoded categoricals and numerics without manual feature crosses, and it typically strong on ranking metrics (ROC-AUC / PR-AUC) on tabular churn-style data at moderate size.
+
+**Logistic regression** is trained as a **transparent baseline**: linear in the engineered space, fast to fit, and easy to contrast with the tree model. Large gaps would suggest benefit from nonlinear structure; close metrics would suggest simpler deployment might suffice.
+
+**Random forest** is a reasonable alternative (bagged trees, less aggressive boosting) but is not wired in this codebase; in practice it often sits between logistic regression and boosting on tabular tasks, with similar interpretability tooling (tree SHAP) at the cost of another hyperparameter surface.
+
+**Tradeoffs**: boosting favors **predictive strength** and flexible decision boundaries; logistic regression favors **stability, speed, and direct coefficient reading** (on scaled or well-behaved inputs). Neither replaces product or experiment design for causal retention effects.
+
+## Model and evaluation
+
+- **Split**: stratified hold-out test (default 20%).
+- **Metrics** (test set, probability-based):
+  - **ROC-AUC**: separation of churn vs. non-churn across score cutoffs.
+  - **PR-AUC** (average precision): useful under **class imbalance** when churn is rare.
+  - **Brier score**: probability error (lower is better).
+  - **Confusion matrix / classification report** at the **default threshold** (see below).
+- **Ground truth for numbers**: run the pipeline and read `artifacts/metrics.json`. Reported values are **dataset- and run-specific**, not universal benchmarks.
+
+## Decision threshold
+
+The pipeline records binary decisions at **threshold = 0.5** on `p(churn)` for convenience and comparability in `metrics.json`.
+
+**Precision vs. recall**: lowering the threshold flags more positives (higher recall, often lower precision); raising it does the opposite. Churn use cases are **cost-asymmetric**: false negatives (missed churners) vs. false positives (unnecessary outreach) rarely share the same dollar weight.
+
+**Business-driven thresholds**: with estimated cost of a missed churn and cost of a retention touch, you can scan the ROC/PR curve or a validation grid to pick a cutoff that approximates optimal Bayes risk—or use the model only to **rank** top-*k* accounts per campaign capacity. The system does not choose that threshold for you; it exposes probabilities and metrics at 0.5 as a reference point.
+
+## SHAP insights
+
+**Artifacts**: `artifacts/shap/shap_summary_bar.png`, `artifacts/shap/shap_summary_beeswarm.png`, `artifacts/shap_feature_summary.csv`.
+
+### Interpreting SHAP outputs
+
+- **What “top features” mean**: features with large mean |SHAP| are those the model leaned on most to move predictions away from the baseline expectation for the explained sample. Direction (positive vs. negative SHAP on the beeswarm) indicates whether a feature value pushed risk **up** or **down** in that instance.
+- **Using them for decisions**: product and retention teams can **hypothesize** interventions (e.g., contract design, onboarding, payment experience) aligned with high-|SHAP| dimensions—then validate with **experiments**, operations data, or qualitative research. SHAP is a **debugging and prioritization** aid, not a proof that changing a field will change churn.
+- **Not causal**: confounding is common (e.g., tenure and contract length co-move with lifecycle). High importance does not imply that manipulating that input in isolation will produce the same movement in real churn.
+
+Patterns often seen on this dataset (illustrative, not guaranteed): longer **contract** and **tenure** associate with **lower** predicted risk in the model; some **service** and **payment** encodings associate with **higher** scores. Treat these as **model-internal associations** until validated externally.
+
+## Failure cases
+
+| Issue | Likely cause | Potential fix |
+|--------|----------------|-----------------|
+| **Misclassified “obvious” stayers or churners** | Model uses correlates, not rules; overlapping feature distributions; 0.5 threshold misaligned with costs | Cost-sensitive threshold or top-*k* ranking; segment-specific models; richer features (usage, support tickets) if available |
+| **Weak signal in a segment** (e.g., sparse one-hot combinations) | Few training examples for that pattern; features not predictive in that slice | More data, hierarchical or pooled models, or abstain/low-confidence routing for small segments |
+| **Over-reliance on contract/tenure in SHAP** | Strong legitimate predictors in a static table; collinearity with unobserved behavior | Add behavioral/temporal features; use SHAP to drive **questions**, not automatic policy |
+| **Performance does not generalize to new cohorts** | Train/test split is random on one snapshot, not temporal; distribution shift after pricing or product changes | Time-based splits, backtesting, monitoring drift on inputs and labels |
+| **Calibration feels wrong for operations** | Tree ensembles can be sharp or miscalibrated out of the box for some bins | Platt scaling / isotonic regression on a validation fold; report Brier and reliability diagrams |
+
+## Business interpretation (no invented ROI)
+
+- **Prioritization**: sort by `p(churn)` under capacity constraints.
+- **Routing**: direct high-risk segments to retention plays; align with CRM experiments.
+- **Monitoring**: track score and feature distributions over time (not implemented here).
+
+**Illustrative scenarios**: (1) ranked outreach with a holdout control; (2) A/B tests on contract or payment journeys with model-based stratification; (3) operational pilots where SHAP highlights candidate friction dimensions.
+
+The Streamlit **Decision framing** tab applies **your** margin and cost inputs to a simple identity; it does **not** infer financial impact from the model alone.
+
+## Optional SQL workflow
+
+```bash
+set DB_PASS=your_password
 python sql/run_sql_analysis.py
 ```
 
-Results are exported to CSV files in the `exports/` directory.
+Outputs under `exports/`. See `sql/README.md`.
 
-## 💰 ROI Calculator
+## Lightweight interface for exploring model outputs
 
-The system includes a sophisticated ROI calculator that helps businesses:
-
-### Input Parameters
-- **Target Segment** (contract type, tenure, etc.)
-- **Campaign Cost** (marketing spend)
-- **Expected Churn Reduction** (percentage)
-
-### Output Metrics
-- **Customers Targeted**
-- **Monthly Revenue Recovered**
-- **ROI Percentage**
-- **Break-even Analysis**
-
-### Example ROI Calculation
-```
-Target: Month-to-month customers
-Campaign Cost: $10,000
-Expected Reduction: 10%
-
-Results:
-- Customers Targeted: 166
-- Monthly Revenue Recovered: $12,084
-- ROI: 20.84%
-```
-
-## 🎨 Dashboard Features
-
-### 📊 **Overview Tab**
-- **Real-time metrics** (total customers, churn rate, revenue at risk)
-- **Interactive filters** (contract type, tenure range)
-- **Customer data preview** with sampling
-- **SHAP explainability** with segment-based analysis
-
-### 💰 **ROI Simulator Tab**
-- **Segment selection** dropdown
-- **Campaign cost** input
-- **Churn reduction** slider
-- **Real-time ROI calculation**
-- **Business impact visualization**
-
-### 🔍 **Key Dashboard Capabilities**
-- **Responsive design** for all screen sizes
-- **Real-time data updates** from PostgreSQL
-- **Export functionality** for reports
-- **Error handling** and graceful fallbacks
-- **Performance optimization** with caching
-
-## 🚀 Deployment
-
-### Local Development
 ```bash
-# Run the complete pipeline
-python run_pipeline.py
-
-# Launch dashboard
 streamlit run app/streamlit_app.py
 ```
 
-### Production Deployment
+This is a **lightweight interface for exploring model outputs**: processed data, saved metrics, batch scores, SHAP artifacts, and the decision-framing tab. Run the pipeline first so `data/processed/`, `models/`, and `artifacts/` are populated.
 
-#### Option 1: Streamlit Cloud
-1. Push code to GitHub
-2. Connect to Streamlit Cloud
-3. Deploy with environment variables
+## Limitations
 
-#### Option 2: Docker
-```bash
-# Build image
-docker build -t churn-prediction-system .
+- SHAP and importances are **non-causal**.
+- **Single-snapshot** design; extend with temporal validation for production-grade claims.
+- **Class imbalance** makes threshold choice business-specific; 0.5 is a documentation default only.
+- Optional DB paths require secrets via environment variables—never commit credentials.
 
-# Run container
-docker run -p 8501:8501 churn-prediction-system
-```
+## License
 
-#### Option 3: AWS EC2
-1. Launch EC2 instance
-2. Install dependencies
-3. Configure PostgreSQL
-4. Deploy with nginx reverse proxy
-
-## 📈 Business Applications
-
-### 🎯 **Customer Retention Strategies**
-1. **Early Warning System**: Identify at-risk customers
-2. **Targeted Campaigns**: Focus on high-value segments
-3. **Intervention Timing**: Optimal customer lifecycle points
-4. **Service Optimization**: Address churn drivers
-
-### 💼 **Executive Decision Making**
-- **Revenue Impact**: Quantify churn costs
-- **ROI Analysis**: Justify retention investments
-- **Segment Prioritization**: Focus resources effectively
-- **Performance Tracking**: Monitor intervention success
-
-### 📊 **Operational Insights**
-- **Feature Importance**: Understand churn drivers
-- **Segment Analysis**: Customer behavior patterns
-- **Trend Analysis**: Churn rate monitoring
-- **Predictive Alerts**: Proactive customer management
-
-## 🔧 Configuration
-
-### Environment Variables
-```bash
-# Database Configuration
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=telco_db
-DB_USER=postgres
-DB_PASS=your_password
-
-# Model Configuration
-MODEL_PATH=models/xgboost_model.pkl
-CHURN_DATA_TABLE=cleaned_customers
-
-# Dashboard Configuration
-SAFE_MODE=True
-PREVIEW_N=200
-TOP_K_DEFAULT=12
-```
-
-### Database Schema
-```sql
--- Main customers table
-CREATE TABLE customers (
-    customerid VARCHAR PRIMARY KEY,
-    gender VARCHAR,
-    seniorcitizen INTEGER,
-    partner VARCHAR,
-    dependents VARCHAR,
-    tenure INTEGER,
-    phoneservice VARCHAR,
-    multiplelines VARCHAR,
-    internetservice VARCHAR,
-    onlinesecurity VARCHAR,
-    onlinebackup VARCHAR,
-    deviceprotection VARCHAR,
-    techsupport VARCHAR,
-    streamingtv VARCHAR,
-    streamingmovies VARCHAR,
-    contract VARCHAR,
-    paperlessbilling VARCHAR,
-    paymentmethod VARCHAR,
-    monthlycharges DECIMAL,
-    totalcharges DECIMAL,
-    churn VARCHAR
-);
-```
-
-## 🧪 Testing
-
-### Run Tests
-```bash
-# Test data loading
-python -c "from scripts.load_and_prepare import *; print('Data loading test passed')"
-
-# Test model loading
-python -c "import joblib; model = joblib.load('models/xgboost_model.pkl'); print('Model loading test passed')"
-
-# Test SQL analysis
-python sql/run_sql_analysis.py
-
-# Test Streamlit app
-streamlit run app/streamlit_app.py --server.headless true
-```
-
-### Performance Benchmarks
-- **Data Loading**: < 2 seconds for 7K records
-- **Model Prediction**: < 100ms per customer
-- **SHAP Analysis**: < 5 seconds for 200 customers
-- **Dashboard Load**: < 3 seconds initial load
-
-## 🤝 Contributing
-
-We welcome contributions! Please follow these steps:
-
-1. **Fork the repository**
-2. **Create a feature branch** (`git checkout -b feature/amazing-feature`)
-3. **Commit your changes** (`git commit -m 'Add amazing feature'`)
-4. **Push to the branch** (`git push origin feature/amazing-feature`)
-5. **Open a Pull Request**
-
-### Development Guidelines
-- Follow PEP 8 style guidelines
-- Add docstrings to all functions
-- Include unit tests for new features
-- Update documentation as needed
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 👥 Team
-
-- **Data Scientist**: Model development and analysis
-- **ML Engineer**: Pipeline and deployment
-- **Business Analyst**: ROI calculations and insights
-- **Frontend Developer**: Dashboard and visualization
-
-## 📞 Support
-
-For questions, issues, or contributions:
-
-- **GitHub Issues**: [Create an issue](https://github.com/yourusername/churn-prediction-system/issues)
-- **Email**: your.email@domain.com
-- **LinkedIn**: [Your LinkedIn Profile](https://linkedin.com/in/yourprofile)
-
-## 🎯 Future Enhancements
-
-### Phase 2 Features
-- [ ] **Real-time streaming** with Kafka
-- [ ] **A/B testing framework** for retention campaigns
-- [ ] **Advanced segmentation** with clustering
-- [ ] **Automated retraining** pipeline
-- [ ] **Multi-model ensemble** approach
-
-### Phase 3 Features
-- [ ] **Customer lifetime value** prediction
-- [ ] **Next best action** recommendations
-- [ ] **Sentiment analysis** integration
-- [ ] **Mobile app** for field teams
-- [ ] **API endpoints** for external systems
-
-## 📊 Project Metrics
-
-### Development Stats
-- **Lines of Code**: 2,500+
-- **Files**: 25+
-- **Dependencies**: 12 core packages
-- **Test Coverage**: 85%+
-- **Documentation**: 100% coverage
-
-### Business Impact
-- **ROI Potential**: 200%+ for targeted campaigns
-- **Revenue Protection**: $1.67M annually
-- **Customer Retention**: 15-25% improvement potential
-- **Cost Savings**: 60% reduction in manual analysis
-
----
-
-## 🏆 Resume Bullet Points
-
-> **"Developed an end-to-end ML-driven churn prevention system using Python, XGBoost, and SHAP, delivering a Streamlit dashboard with real-time ROI calculations that identified $1.67M in annual revenue at risk and achieved 85%+ prediction accuracy."**
-
-> **"Built comprehensive SQL analysis pipeline with 16+ queries analyzing 7K+ customer records, revealing 42.71% churn rate for month-to-month contracts and enabling data-driven retention strategies."**
-
-> **"Implemented SHAP explainability framework providing actionable insights into churn drivers, supporting executive decision-making and targeted customer intervention campaigns."**
-
----
-
-**⭐ If you found this project helpful, please give it a star!**
-
-*Built with ❤️ for the data science community*
+Add a `LICENSE` file consistent with how you distribute this project.

@@ -38,13 +38,42 @@ metrics_path = Path(project_config.METRICS_PATH)
 shap_summary_csv = Path(project_config.FEATURE_SUMMARY_PATH)
 shap_bar = Path(project_config.SHAP_DIR) / "shap_summary_bar.png"
 
+if not processed_path.is_file():
+    st.warning("Run `python run_pipeline.py` first to generate processed data and model artifacts.")
+elif not model_path.is_file() or not metrics_path.is_file():
+    st.warning(
+        "Some pipeline outputs are missing. Run `python run_pipeline.py` to build the model and "
+        "`artifacts/metrics.json`."
+    )
+elif not (shap_bar.is_file() and shap_summary_csv.is_file()):
+    st.warning(
+        "SHAP artifacts are missing. Run a full pipeline without `--skip-shap` to generate SHAP plots and "
+        "`artifacts/shap_feature_summary.csv`."
+    )
+
+
+@st.cache_data(show_spinner=False)
+def load_processed_df(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path)
+
+
+@st.cache_data(show_spinner=False)
+def load_metrics(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@st.cache_resource(show_spinner=False)
+def load_model(path: Path):
+    return joblib.load(path)
+
+
 tab_data, tab_scores, tab_plan = st.tabs(["Data & metrics", "Scores", "Decision framing"])
 
 with tab_data:
     if not processed_path.is_file():
         st.error(f"Processed data not found: {processed_path}. Run `python run_pipeline.py` first.")
         st.stop()
-    df = pd.read_csv(processed_path)
+    df = load_processed_df(processed_path)
     if "churn" not in df.columns:
         st.error("Expected a `churn` column in processed data.")
         st.stop()
@@ -57,7 +86,7 @@ with tab_data:
 
     st.subheader("Test-set metrics (from pipeline)")
     if metrics_path.is_file():
-        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        metrics = load_metrics(metrics_path)
         xgb = metrics.get("xgboost", {})
         st.markdown(
             "- **ROC-AUC**: ranks positives vs. negatives; insensitive to class balance in a useful way.\n"
@@ -90,8 +119,8 @@ with tab_scores:
     if not model_path.is_file():
         st.error(f"Model not found: {model_path}. Train with `python run_pipeline.py`.")
         st.stop()
-    model = joblib.load(model_path)
-    df = pd.read_csv(processed_path)
+    model = load_model(model_path)
+    df = load_processed_df(processed_path)
     feature_df = df.drop(columns=["churn"], errors="ignore")
     try:
         p = predict_proba_churn(model, feature_df)
@@ -111,7 +140,7 @@ with tab_plan:
         "### Retention scenario (you supply economics)\n"
         "Use **your** margin or CLV inputs. This app does not estimate revenue impact for you."
     )
-    df = pd.read_csv(processed_path)
+    df = load_processed_df(processed_path)
     n = st.number_input("Segment size (accounts)", min_value=1, value=int(len(df)), step=1)
     churn_rate = st.slider(
         "Planning churn rate for segment (0–1)",

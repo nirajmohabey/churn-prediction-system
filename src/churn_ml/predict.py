@@ -1,7 +1,6 @@
 """Batch scoring utilities aligned to the trained feature schema."""
 from __future__ import annotations
 
-import joblib
 import numpy as np
 import pandas as pd
 

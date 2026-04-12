@@ -50,3 +50,14 @@ MODEL_LR_PATH = MODELS_DIR / "logistic_baseline.pkl"
 EXPLAINER_PATH = MODELS_DIR / "shap_tree_explainer.pkl"
 METRICS_PATH = ARTIFACTS_DIR / "metrics.json"
 FEATURE_SUMMARY_PATH = ARTIFACTS_DIR / "shap_feature_summary.csv"
+
+# --- SHAP workload caps (limits CPU/memory; defaults >= built-in sample sizes so small datasets unchanged) ---
+MAX_SHAP_BACKGROUND_SAMPLES = int(os.environ.get("CHURN_MAX_SHAP_BACKGROUND", "500"))
+MAX_SHAP_EXPLAIN_SAMPLES = int(os.environ.get("CHURN_MAX_SHAP_EXPLAIN", "1000"))
+
+# --- Data size advisory (loading behavior unchanged) ---
+DATA_ROW_WARN_THRESHOLD = int(os.environ.get("CHURN_DATA_WARN_ROWS", "1000000"))
+
+# --- SQL runner retries ---
+SQL_RETRY_MAX_ATTEMPTS = int(os.environ.get("CHURN_SQL_RETRY_MAX", "3"))
+SQL_RETRY_DELAY_SEC = float(os.environ.get("CHURN_SQL_RETRY_DELAY_SEC", "1.5"))

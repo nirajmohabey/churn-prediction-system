@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # Allow `python run_pipeline.py` from project root without installing the package
 _ROOT = Path(__file__).resolve().parents[2]
@@ -21,11 +24,18 @@ from churn_ml.train import train_and_evaluate  # noqa: E402
 
 
 def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logger.info("Pipeline start (ingest -> preprocess -> train/eval -> optional SHAP)")
+
     raw_path = Path(project_config.DATA_RAW_CSV)
     processed_path = Path(project_config.DATA_PROCESSED_CSV)
 
     print("=== 1. Ingestion ===")
+    logger.info("Step: ingestion (source=%s)", source)
     if source == "csv":
+        if not raw_path.is_file():
+            raise FileNotFoundError(f"Expected raw CSV not found: {raw_path}")
         df_raw = load_raw_csv(raw_path)
     elif source == "sql":
         if not project_config.DB_PASS:
@@ -42,8 +52,15 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
         raise ValueError("source must be 'csv' or 'sql'")
 
     print(f"Loaded rows={len(df_raw)}, columns={len(df_raw.columns)}")
+    if len(df_raw) > project_config.DATA_ROW_WARN_THRESHOLD:
+        logger.warning(
+            "Dataset has %s rows (threshold %s); memory use may be high.",
+            len(df_raw),
+            project_config.DATA_ROW_WARN_THRESHOLD,
+        )
 
     print("=== 2. Preprocessing & feature engineering ===")
+    logger.info("Step: preprocessing and feature engineering")
     df = clean_and_engineer(df_raw)
     write_processed(df, processed_path)
     print(f"Processed shape: {df.shape} -> {processed_path}")
@@ -54,6 +71,7 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
         print(f"EDA plots -> {eda_dir}")
 
     print("=== 3. Train & evaluate ===")
+    logger.info("Step: train and evaluate")
     train_and_evaluate(
         df,
         models_dir=project_config.MODELS_DIR,
@@ -65,6 +83,10 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
 
     if not skip_shap:
         print("=== 4. SHAP (global summary on a sample) ===")
+        logger.info("Step: SHAP summary")
+        xgb_path = Path(project_config.MODEL_XGB_PATH)
+        if not xgb_path.is_file():
+            raise FileNotFoundError(f"Expected trained XGBoost model not found: {xgb_path}")
         run_shap(
             df,
             model_path=project_config.MODEL_XGB_PATH,
@@ -76,6 +98,7 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
         print(f"SHAP feature summary -> {project_config.FEATURE_SUMMARY_PATH}")
 
     print("\nPipeline complete.")
+    logger.info("Pipeline finished successfully")
 
 
 def main(argv: list[str] | None = None) -> None:

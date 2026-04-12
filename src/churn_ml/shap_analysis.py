@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import joblib
+
+import config as project_config
 import matplotlib
 
 matplotlib.use("Agg")
@@ -26,6 +28,18 @@ def run_shap(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Expected trained model not found: {model_path}")
+
+    cap_bg = min(background_size, project_config.MAX_SHAP_BACKGROUND_SAMPLES)
+    cap_ex = min(explain_size, project_config.MAX_SHAP_EXPLAIN_SAMPLES)
+    if cap_bg < background_size or cap_ex < explain_size:
+        print(
+            f"SHAP sample sizes capped to background={cap_bg}, explain={cap_ex} "
+            f"(config MAX_SHAP_BACKGROUND={project_config.MAX_SHAP_BACKGROUND_SAMPLES}, "
+            f"MAX_SHAP_EXPLAIN={project_config.MAX_SHAP_EXPLAIN_SAMPLES})."
+        )
+
     model = joblib.load(model_path)
     if "churn" not in df.columns:
         raise ValueError("Expected churn column for alignment checks.")
@@ -34,8 +48,8 @@ def run_shap(
     X = X.astype(np.float64)
 
     rng = np.random.default_rng(random_state)
-    bg_n = min(background_size, len(X))
-    ex_n = min(explain_size, len(X))
+    bg_n = min(cap_bg, len(X))
+    ex_n = min(cap_ex, len(X))
     bg_idx = rng.choice(X.index, size=bg_n, replace=False)
     ex_idx = rng.choice(X.index, size=ex_n, replace=False)
     X_bg = X.loc[bg_idx]

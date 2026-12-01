@@ -1,6 +1,8 @@
 # Churn prediction system (case study)
 
-## What This System Demonstrates
+This project scores customer churn from a CSV or SQL extract and exports a fitted model.
+
+## Pipeline
 
 - **End-to-end ML pipeline** from ingestion (CSV or optional SQL) through preprocessing, feature engineering, training, and artifact export.
 - **Evaluation-driven modeling** with held-out metrics (ROC-AUC, PR-AUC, Brier, confusion matrix at a documented threshold), not single headline accuracy.

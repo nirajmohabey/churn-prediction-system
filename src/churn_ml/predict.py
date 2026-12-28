@@ -6,24 +6,23 @@ import pandas as pd
 
 
 def align_to_model(model, X: pd.DataFrame) -> pd.DataFrame:
-    names = None
-    try:
-        booster = model.get_booster()
-        if booster is not None and booster.feature_names:
-            names = list(booster.feature_names)
-    except Exception:
-        names = None
+    """Order columns as the model expects. Missing or invalid inputs are errors, not zeros."""
+    names = getattr(model, "feature_names_in_", None)
     if names is None:
-        fin = getattr(model, "feature_names_in_", None)
-        if fin is not None:
-            names = list(fin)
-    if not names:
         raise ValueError("Could not resolve model feature names.")
-    out = pd.DataFrame({c: X[c] if c in X.columns else 0.0 for c in names})
-    out = out.apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    return out.astype(np.float64)
+    missing = [c for c in names if c not in X.columns]
+    if missing:
+        raise ValueError(f"Missing model features: {missing}")
+    out = X[list(names)].astype(np.float64)
+    if not np.isfinite(out.to_numpy()).all():
+        raise ValueError("Model features contain missing or infinite values.")
+    return out
 
 
 def predict_proba_churn(model, X: pd.DataFrame) -> np.ndarray:
-    Xm = align_to_model(model, X)
-    return model.predict_proba(Xm)[:, 1]
+    return model.predict_proba(align_to_model(model, X))[:, 1]
+
+
+def predict_raw(preprocessor, model, raw: pd.DataFrame) -> np.ndarray:
+    """Score raw customer rows with the transformer that was fitted for training."""
+    return predict_proba_churn(model, preprocessor.transform(raw))

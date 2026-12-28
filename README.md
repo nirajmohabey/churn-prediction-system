@@ -29,7 +29,10 @@ Subscription businesses need to rank accounts by churn risk using observable att
 churn-prediction-system/
 ├── config.py                 # Paths, seeds, optional DB settings
 ├── run_pipeline.py           # CLI entry: full train + SHAP
+├── check_drift.py            # Compare a new CSV with the training baseline
+├── refresh_dashboard_export.py
 ├── requirements.txt
+├── tests/
 ├── data/
 │   ├── raw/
 │   └── processed/            # Generated features
@@ -37,6 +40,7 @@ churn-prediction-system/
 │   ├── ingestion.py
 │   ├── preprocess.py
 │   ├── train.py
+│   ├── monitoring.py         # Drift baseline and checks
 │   ├── shap_analysis.py
 │   ├── predict.py
 │   ├── decision_framing.py
@@ -52,9 +56,9 @@ churn-prediction-system/
 ## Pipeline
 
 1. **Ingestion** — CSV default; optional PostgreSQL when `DB_PASS` / `CHURN_DB_PASSWORD` is set.
-2. **Preprocessing** — cleaning, encodings, tenure groups → `data/processed/cleaned_features.csv`.
-3. **Training** — stratified train/test (`CHURN_TEST_SIZE`, default `0.2`), `random_state=42`; logistic baseline + **XGBoost**.
-4. **Evaluation** — `artifacts/metrics.json`, `artifacts/roc_curve_xgb.json`.
+2. **Split** — stratified train/test (`CHURN_TEST_SIZE`, default `0.2`), `random_state=42`. Raw rows are split before anything is learned from them.
+3. **Training** — `ChurnPreprocessor` learns the total-charges median and category levels from training rows, then a scaled logistic baseline and **XGBoost** are fitted. The transformer is saved as `models/preprocessor.pkl` and reused for test rows, new customers and drift checks. Unknown categories and missing columns raise an error.
+4. **Evaluation** — `artifacts/metrics.json` (held-out metrics plus 5-fold metrics on training rows), `artifacts/roc_curve_xgb.json`, and `artifacts/scores.csv`. Each row in `scores.csv` is out of sample: out-of-fold for training customers, held out for test customers.
 5. **SHAP** — `TreeExplainer` on background + sample → `artifacts/shap/`, `artifacts/shap_feature_summary.csv`.
 
 ```bash
@@ -67,6 +71,8 @@ python run_pipeline.py --skip-eda
 python run_pipeline.py --skip-shap
 python run_pipeline.py --source sql   # requires DB_* env vars
 ```
+
+Tests: `pip install pytest && python -m pytest -q`
 
 Optional env: `CHURN_RAW_CSV`, `CHURN_PROCESSED_CSV`, `CHURN_RANDOM_STATE`, `CHURN_TEST_SIZE`, `CHURN_DB_*`, `DB_*`.
 
@@ -113,6 +119,14 @@ This keeps the system:
   - **PR-AUC** (average precision): useful under **class imbalance** when churn is rare.
   - **Brier score**: probability error (lower is better).
   - **Confusion matrix / classification report** at the **default threshold** (see below).
+- **Held-out result for the bundled data** (1,409 customers, seed 42):
+
+  | Model | ROC-AUC | PR-AUC | Brier |
+  |---|---|---|---|
+  | Logistic regression | 0.842 | 0.636 | 0.138 |
+  | XGBoost (primary) | 0.841 | 0.653 | 0.137 |
+
+  The two are close. XGBoost was the primary model before this comparison, and the test set does not choose between them.
 - **Ground truth for numbers**: run the pipeline and read `artifacts/metrics.json`. Reported values are **dataset- and run-specific**, not universal benchmarks.
 
 ## Decision threshold
@@ -149,7 +163,7 @@ Patterns often seen on this dataset (illustrative, not guaranteed): longer **con
 
 - **Prioritization**: sort by `p(churn)` under capacity constraints.
 - **Routing**: direct high-risk segments to retention plays; align with CRM experiments.
-- **Monitoring**: track score and feature distributions over time (not implemented here).
+- **Monitoring**: `python check_drift.py new_customers.csv` compares inputs and scores with the training baseline using PSI (0.10 warn, 0.25 alert). These cutoffs are conventions. It does not measure accuracy, which needs observed outcomes.
 
 **Illustrative scenarios**: (1) ranked outreach with a holdout control; (2) A/B tests on contract or payment journeys with model-based stratification; (3) operational pilots where SHAP highlights candidate friction dimensions.
 
@@ -163,6 +177,10 @@ python sql/run_sql_analysis.py
 ```
 
 Outputs under `exports/`. See `sql/README.md`.
+
+## Dashboard export
+
+`exports/customers.csv` feeds the Tableau workbook. After a pipeline run, `python refresh_dashboard_export.py` replaces its `pred_prob` column with the out-of-sample scores. Earlier values were in-sample (ROC-AUC 0.954 against 0.841 on held-out customers). `tableau/Dashboard.twbx` still packages the earlier CSV, so repoint or refresh its data source in Tableau before using the predicted view. `exports/feature_importance.csv` came from an earlier analysis that is not in this repository.
 
 ## Lightweight interface for exploring model outputs
 

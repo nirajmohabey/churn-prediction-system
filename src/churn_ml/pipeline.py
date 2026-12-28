@@ -1,4 +1,4 @@
-"""End-to-end pipeline stages: ingest → preprocess → train → SHAP."""
+"""End-to-end pipeline stages: ingest → split → fit preprocessing and models → SHAP."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ if str(_ROOT / "src") not in sys.path:
 import config as project_config  # noqa: E402
 
 from churn_ml.ingestion import build_pg_url, load_raw_csv, load_raw_sqlalchemy  # noqa: E402
-from churn_ml.preprocess import clean_and_engineer, save_eda_plots, write_processed  # noqa: E402
+from churn_ml.preprocess import clean_raw, extract_target, save_eda_plots, write_processed  # noqa: E402
 from churn_ml.shap_analysis import run_shap  # noqa: E402
 from churn_ml.train import train_and_evaluate  # noqa: E402
 
@@ -59,27 +59,29 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
             project_config.DATA_ROW_WARN_THRESHOLD,
         )
 
-    print("=== 2. Preprocessing & feature engineering ===")
-    logger.info("Step: preprocessing and feature engineering")
-    df = clean_and_engineer(df_raw)
-    write_processed(df, processed_path)
-    print(f"Processed shape: {df.shape} -> {processed_path}")
-
+    print("=== 2. Exploratory plots ===")
     eda_dir = Path(project_config.EDA_DIR)
-    if not skip_eda:
-        save_eda_plots(df, eda_dir)
+    if skip_eda:
+        print("Skipped.")
+    else:
+        # Descriptive only. Nothing learned here reaches the model.
+        save_eda_plots(clean_raw(df_raw).assign(churn=extract_target(df_raw)), eda_dir)
         print(f"EDA plots -> {eda_dir}")
 
-    print("=== 3. Train & evaluate ===")
-    logger.info("Step: train and evaluate")
-    train_and_evaluate(
-        df,
+    print("=== 3. Split, preprocess, train & evaluate ===")
+    logger.info("Step: split, then fit preprocessing and models on training rows")
+    result = train_and_evaluate(
+        df_raw,
         models_dir=project_config.MODELS_DIR,
         artifacts_dir=project_config.ARTIFACTS_DIR,
         test_size=project_config.TEST_SIZE,
         random_state=project_config.RANDOM_STATE,
         xgb_params=project_config.XGB_PARAMS,
     )
+    processed = result["preprocessor"].transform(df_raw)
+    processed["churn"] = extract_target(df_raw)
+    write_processed(processed, processed_path)
+    print(f"Processed shape: {processed.shape} -> {processed_path}")
 
     if not skip_shap:
         print("=== 4. SHAP (global summary on a sample) ===")
@@ -88,7 +90,8 @@ def run_pipeline(*, source: str, skip_eda: bool, skip_shap: bool) -> None:
         if not xgb_path.is_file():
             raise FileNotFoundError(f"Expected trained XGBoost model not found: {xgb_path}")
         run_shap(
-            df,
+            result["X_train"],
+            result["X_test"],
             model_path=project_config.MODEL_XGB_PATH,
             out_dir=project_config.SHAP_DIR,
             explainer_path=project_config.EXPLAINER_PATH,

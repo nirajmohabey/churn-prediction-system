@@ -1,4 +1,9 @@
-"""Cleaning, encoding, and feature engineering for the telco churn schema."""
+"""Cleaning, encoding, and feature engineering for the telco churn schema.
+
+Cleaning is row-wise and learns nothing. Everything learned from data (the
+total-charges median, category levels and column order) lives in
+``ChurnPreprocessor``, which must be fitted on training rows only.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,54 +12,133 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from sklearn.base import BaseEstimator, TransformerMixin  # noqa: E402
+from sklearn.utils.validation import check_is_fitted  # noqa: E402
+
+ID_COLUMNS = ("customerid", "customer_id", "id")
+TARGET = "churn"
+
+NUMERIC_COLUMNS = ["seniorcitizen", "tenure", "monthlycharges", "totalcharges"]
+BINARY_MAPS = {
+    "gender": {"Female": 0, "Male": 1},
+    "partner": {"Yes": 1, "No": 0},
+    "dependents": {"Yes": 1, "No": 0},
+    "phoneservice": {"Yes": 1, "No": 0},
+    "paperlessbilling": {"Yes": 1, "No": 0},
+}
+CATEGORICAL_COLUMNS = [
+    "multiplelines",
+    "internetservice",
+    "onlinesecurity",
+    "onlinebackup",
+    "deviceprotection",
+    "techsupport",
+    "streamingtv",
+    "streamingmovies",
+    "contract",
+    "paymentmethod",
+]
+TENURE_LABELS = ["0-1yr", "1-2yr", "2-4yr", "4-6yr"]
+# Tenure 0 belongs to the first group and anything past 48 months to the last.
+TENURE_BINS = [-np.inf, 12, 24, 48, np.inf]
+FEATURE_COLUMNS = NUMERIC_COLUMNS + list(BINARY_MAPS) + CATEGORICAL_COLUMNS
+# Order of the untransformed features in the model input.
+PASSTHROUGH_ORDER = [
+    "gender",
+    "seniorcitizen",
+    "partner",
+    "dependents",
+    "tenure",
+    "phoneservice",
+    "paperlessbilling",
+    "monthlycharges",
+    "totalcharges",
+]
 
 
-def clean_and_engineer(df: pd.DataFrame) -> pd.DataFrame:
+def clean_raw(df: pd.DataFrame) -> pd.DataFrame:
+    """Row-wise cleaning only. Safe to run before splitting."""
     df = df.copy()
     df.columns = df.columns.str.lower()
+    missing = [c for c in FEATURE_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required columns: {missing}")
 
-    if "totalcharges" in df.columns:
-        df["totalcharges"] = pd.to_numeric(df["totalcharges"], errors="coerce")
-        df["totalcharges"] = df["totalcharges"].fillna(df["totalcharges"].median())
+    for col in NUMERIC_COLUMNS:
+        parsed = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        parsed = parsed.replace([np.inf, -np.inf], np.nan)
+        # Only total charges is legitimately blank (customers in month zero).
+        if col != "totalcharges" and parsed.isna().any():
+            raise ValueError(f"Column '{col}' has {int(parsed.isna().sum())} missing or non-numeric values.")
+        df[col] = parsed
 
-    id_cols = [c for c in ("customerid", "customer_id", "id") if c in df.columns]
-    df = df.drop(columns=id_cols, errors="ignore")
+    for col, mapping in BINARY_MAPS.items():
+        df[col] = _map_binary(df[col], mapping, col)
 
-    binary_cols = ["partner", "dependents", "phoneservice", "paperlessbilling", "churn"]
-    for col in binary_cols:
-        if col in df.columns:
-            df[col] = df[col].map({"Yes": 1, "No": 0})
-
-    if "gender" in df.columns:
-        df["gender"] = df["gender"].map({"Female": 0, "Male": 1})
-        df = df.rename(columns={"gender": "gender_male"})
-
-    if "tenure" in df.columns:
-        df["tenuregroup"] = pd.cut(
-            df["tenure"],
-            bins=[0, 12, 24, 48, 72],
-            labels=["0-1yr", "1-2yr", "2-4yr", "4-6yr"],
-        )
-
-    categorical_cols = [
-        "multiplelines",
-        "internetservice",
-        "onlinesecurity",
-        "onlinebackup",
-        "deviceprotection",
-        "techsupport",
-        "streamingtv",
-        "streamingmovies",
-        "contract",
-        "paymentmethod",
-        "tenuregroup",
-    ]
-    present = [c for c in categorical_cols if c in df.columns]
-    if present:
-        df = pd.get_dummies(df, columns=present, drop_first=True)
-
+    for col in CATEGORICAL_COLUMNS:
+        if df[col].isna().any():
+            raise ValueError(f"Column '{col}' has {int(df[col].isna().sum())} missing values.")
+        df[col] = df[col].astype(str)
     return df
+
+
+def _map_binary(values: pd.Series, mapping: dict, name: str) -> pd.Series:
+    mapped = values.map(mapping)
+    if mapped.isna().any():
+        bad = sorted({str(v) for v in values[mapped.isna()].unique()})
+        raise ValueError(f"Unexpected values in '{name}': {bad[:5]}. Expected {sorted(mapping)}.")
+    return mapped.astype("int64")
+
+
+def extract_target(df: pd.DataFrame) -> pd.Series:
+    columns = {c.lower(): c for c in df.columns}
+    if TARGET not in columns:
+        raise ValueError("Expected a 'churn' column.")
+    return _map_binary(df[columns[TARGET]], {"Yes": 1, "No": 0}, TARGET)
+
+
+class ChurnPreprocessor(BaseEstimator, TransformerMixin):
+    """Turn raw customer rows into model features using training statistics only."""
+
+    def fit(self, X: pd.DataFrame, y=None) -> "ChurnPreprocessor":
+        clean = clean_raw(X)
+        median = clean["totalcharges"].median()
+        if pd.isna(median):
+            raise ValueError("Cannot learn a total-charges median: every training value is missing.")
+        self.totalcharges_median_ = float(median)
+        self.categories_ = {c: sorted(clean[c].unique()) for c in CATEGORICAL_COLUMNS}
+        self.categories_["tenuregroup"] = list(TENURE_LABELS)
+        self.feature_names_ = list(self._encode(clean).columns)
+        self.n_features_in_ = len(FEATURE_COLUMNS)
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        check_is_fitted(self, "feature_names_")
+        return self._encode(clean_raw(X))
+
+    def get_feature_names_out(self, input_features=None) -> np.ndarray:
+        check_is_fitted(self, "feature_names_")
+        return np.asarray(self.feature_names_, dtype=object)
+
+    def _encode(self, clean: pd.DataFrame) -> pd.DataFrame:
+        out = clean[PASSTHROUGH_ORDER].copy()
+        out["totalcharges"] = out["totalcharges"].fillna(self.totalcharges_median_)
+        out = out.rename(columns={"gender": "gender_male"})
+        clean = clean.assign(
+            tenuregroup=pd.cut(clean["tenure"], bins=TENURE_BINS, labels=TENURE_LABELS).astype(str)
+        )
+        dummies = {}
+        for col, levels in self.categories_.items():
+            unknown = sorted(set(clean[col].unique()) - set(levels))
+            if unknown:
+                # The first level is the all-zero reference, so an unseen level
+                # would otherwise be scored as if it were that reference.
+                raise ValueError(f"Column '{col}' has categories not seen in training: {unknown}")
+            for level in levels[1:]:
+                dummies[f"{col}_{level}"] = (clean[col] == level).astype("float64")
+        return pd.concat([out, pd.DataFrame(dummies, index=clean.index)], axis=1).astype("float64")
 
 
 def save_eda_plots(df: pd.DataFrame, out_dir: Path) -> None:

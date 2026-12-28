@@ -46,9 +46,12 @@ XGB_PARAMS = {
 }
 
 MODEL_XGB_PATH = MODELS_DIR / "xgboost_churn.pkl"
+PREPROCESSOR_PATH = MODELS_DIR / "preprocessor.pkl"
 MODEL_LR_PATH = MODELS_DIR / "logistic_baseline.pkl"
 EXPLAINER_PATH = MODELS_DIR / "shap_tree_explainer.pkl"
 METRICS_PATH = ARTIFACTS_DIR / "metrics.json"
+SCORES_PATH = ARTIFACTS_DIR / "scores.csv"
+DRIFT_BASELINE_PATH = ARTIFACTS_DIR / "drift_baseline.json"
 FEATURE_SUMMARY_PATH = ARTIFACTS_DIR / "shap_feature_summary.csv"
 
 # --- SHAP workload caps (limits CPU/memory; defaults >= built-in sample sizes so small datasets unchanged) ---

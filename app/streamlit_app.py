@@ -1,7 +1,7 @@
 """
 Minimal Streamlit UI: data summary, model scores from artifacts, SHAP outputs, decision framing.
 
-Loads processed CSV + trained model from disk (no database required).
+Loads processed CSV and pipeline artifacts from disk (no database required).
 """
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import json
 import sys
 from pathlib import Path
 
-import joblib
-import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -27,23 +25,22 @@ from churn_ml.decision_framing import (  # noqa: E402
     net_vs_cost,
     value_if_prevented,
 )
-from churn_ml.predict import predict_proba_churn  # noqa: E402
 
 st.set_page_config(page_title="Churn ML - review", layout="wide")
 st.title("Churn prediction - review and planning")
 
 processed_path = Path(project_config.DATA_PROCESSED_CSV)
-model_path = Path(project_config.MODEL_XGB_PATH)
+scores_path = Path(project_config.SCORES_PATH)
 metrics_path = Path(project_config.METRICS_PATH)
 shap_summary_csv = Path(project_config.FEATURE_SUMMARY_PATH)
 shap_bar = Path(project_config.SHAP_DIR) / "shap_summary_bar.png"
 
 if not processed_path.is_file():
     st.warning("Run `python run_pipeline.py` first to generate processed data and model artifacts.")
-elif not model_path.is_file() or not metrics_path.is_file():
+elif not scores_path.is_file() or not metrics_path.is_file():
     st.warning(
-        "Some pipeline outputs are missing. Run `python run_pipeline.py` to build the model and "
-        "`artifacts/metrics.json`."
+        "Some pipeline outputs are missing. Run `python run_pipeline.py` to build "
+        "`artifacts/scores.csv` and `artifacts/metrics.json`."
     )
 elif not (shap_bar.is_file() and shap_summary_csv.is_file()):
     st.warning(
@@ -60,11 +57,6 @@ def load_processed_df(path: Path) -> pd.DataFrame:
 @st.cache_data(show_spinner=False)
 def load_metrics(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-@st.cache_resource(show_spinner=False)
-def load_model(path: Path):
-    return joblib.load(path)
 
 
 tab_data, tab_scores, tab_plan = st.tabs(["Data & metrics", "Scores", "Decision framing"])
@@ -116,24 +108,16 @@ with tab_data:
         st.dataframe(top, use_container_width=True)
 
 with tab_scores:
-    if not model_path.is_file():
-        st.error(f"Model not found: {model_path}. Train with `python run_pipeline.py`.")
+    if not scores_path.is_file():
+        st.error(f"Scores not found: {scores_path}. Run `python run_pipeline.py`.")
         st.stop()
-    model = load_model(model_path)
-    df = load_processed_df(processed_path)
-    feature_df = df.drop(columns=["churn"], errors="ignore")
-    try:
-        p = predict_proba_churn(model, feature_df)
-    except Exception as e:
-        st.exception(e)
-        st.stop()
-    out = df.copy()
-    out["p_churn"] = p
-    st.metric("Mean predicted probability", f"{float(np.mean(p)):.4f}")
-    st.dataframe(
-        out.sort_values("p_churn", ascending=False).head(50),
-        use_container_width=True,
+    st.caption(
+        "No customer is scored by a model that saw their outcome. Training customers use out-of-fold "
+        "predictions; held-out customers use the final model."
     )
+    scores = load_processed_df(scores_path)
+    st.metric("Mean predicted probability", f"{scores['p_churn'].mean():.4f}")
+    st.dataframe(scores.sort_values("p_churn", ascending=False).head(50), use_container_width=True)
 
 with tab_plan:
     st.markdown(

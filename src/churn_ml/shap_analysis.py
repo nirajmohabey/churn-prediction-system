@@ -14,9 +14,12 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import shap  # noqa: E402
 
+from churn_ml.predict import align_to_model  # noqa: E402
+
 
 def run_shap(
-    df: pd.DataFrame,
+    X_background: pd.DataFrame,
+    X_explain: pd.DataFrame,
     model_path: Path,
     out_dir: Path,
     explainer_path: Path | None = None,
@@ -41,19 +44,13 @@ def run_shap(
         )
 
     model = joblib.load(model_path)
-    if "churn" not in df.columns:
-        raise ValueError("Expected churn column for alignment checks.")
-    X = df.drop(columns=["churn"])
-    X = X.apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    X = X.astype(np.float64)
+    X_background = align_to_model(model, X_background)
+    X_explain = align_to_model(model, X_explain)
 
+    # Background comes from training rows; the explained sample is held out.
     rng = np.random.default_rng(random_state)
-    bg_n = min(cap_bg, len(X))
-    ex_n = min(cap_ex, len(X))
-    bg_idx = rng.choice(X.index, size=bg_n, replace=False)
-    ex_idx = rng.choice(X.index, size=ex_n, replace=False)
-    X_bg = X.loc[bg_idx]
-    X_ex = X.loc[ex_idx]
+    X_bg = X_background.iloc[rng.choice(len(X_background), size=min(cap_bg, len(X_background)), replace=False)]
+    X_ex = X_explain.iloc[rng.choice(len(X_explain), size=min(cap_ex, len(X_explain)), replace=False)]
 
     try:
         explainer = shap.TreeExplainer(model, data=X_bg, feature_perturbation="interventional")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Main entry point: ingest → preprocess → train/evaluate → SHAP.
+Main entry point: ingest → split → preprocess → train/evaluate → SHAP.
 
 Examples:
   python run_pipeline.py

@@ -257,7 +257,7 @@ FROM customers
 UNION ALL
 SELECT 
     'Annual Revenue at Risk' as metric,
-    '$' || ROUND(SUM(CASE WHEN churn = 'Yes' THEN monthlycharges ELSE 0 END) * 12::numeric, 2)::text as value
+    '$' || ROUND((SUM(CASE WHEN churn = 'Yes' THEN monthlycharges ELSE 0 END) * 12)::numeric, 2)::text as value
 FROM customers;
 
 -- =====================================================

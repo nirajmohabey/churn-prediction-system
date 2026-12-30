@@ -55,7 +55,6 @@ def get_connection():
 
 def run_query(conn, query: str, description: str = ""):
     print(f"\n{'=' * 60}\n{description}\n{'=' * 60}")
-    last_err: Exception | None = None
     max_a = project_config.SQL_RETRY_MAX_ATTEMPTS
     delay = project_config.SQL_RETRY_DELAY_SEC
     for attempt in range(1, max_a + 1):
@@ -64,7 +63,8 @@ def run_query(conn, query: str, description: str = ""):
             print(df.to_string(index=False))
             return df
         except Exception as e:
-            last_err = e
+            # Postgres refuses every later query until the failed transaction is rolled back.
+            conn.rollback()
             if attempt < max_a:
                 print(f"Query attempt {attempt}/{max_a} failed: {e}. Retrying in {delay}s...")
                 time.sleep(delay)
@@ -74,7 +74,8 @@ def run_query(conn, query: str, description: str = ""):
     return None
 
 
-def main():
+def main() -> int:
+    """Export every summary that works. Return the number of queries that failed."""
     root = Path(__file__).resolve().parents[1]
     export_dir = root / "exports"
     export_dir.mkdir(parents=True, exist_ok=True)
@@ -190,8 +191,13 @@ def main():
         if df5 is not None:
             df5.to_csv(export_dir / "executive_summary.csv", index=False)
 
-    print(f"\nExports written to {export_dir}")
+    failed = sum(df is None for df in (df1, df2, df3, df4, df5))
+    if failed:
+        print(f"\n{failed} of 5 queries failed. Their files in {export_dir} were not updated.", file=sys.stderr)
+    else:
+        print(f"\nExports written to {export_dir}")
+    return failed
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(1 if main() else 0)
